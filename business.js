@@ -1,12 +1,29 @@
+
 /* =========================================================
    BONGX031 BUSINESS ADVERTISING
-   PHP + MYSQL VERSION
+   SUPABASE INTEGRATION
 ========================================================= */
 
+/* 1. SUPABASE CONFIGURATION */
 
-/* =========================================================
-   1. HTML ELEMENTS
-========================================================= */
+const SUPABASE_URL =
+    "https://fujvzfexlpytalsnzlvf.supabase.co";
+
+const SUPABASE_KEY =
+    "PASTE_YOUR_SB_PUBLISHABLE_KEY_HERE";
+
+const TABLE = "businesses";
+
+const BUCKET = "business-images";
+
+const REST_URL =
+    `${SUPABASE_URL}/rest/v1/${TABLE}`;
+
+const STORAGE_URL =
+    `${SUPABASE_URL}/storage/v1/object`;
+
+
+/* 2. HTML ELEMENTS */
 
 const advertisementForm =
     document.getElementById("contactForm");
@@ -29,10 +46,29 @@ const categoryFilter =
 const searchButton =
     document.getElementById("searchButton");
 
+const menuButton =
+    document.getElementById("menuButton");
 
-/* =========================================================
-   2. IMAGE PREVIEW
-========================================================= */
+const navMenu =
+    document.getElementById("navMenu");
+
+const topButton =
+    document.getElementById("backToTop");
+
+
+/* 3. SUPABASE HEADERS */
+
+function supabaseHeaders(extra = {}) {
+
+    return {
+        "apikey": SUPABASE_KEY,
+        ...extra
+    };
+
+}
+
+
+/* 4. IMAGE PREVIEW */
 
 if (imageInput) {
 
@@ -40,24 +76,7 @@ if (imageInput) {
 
         const file = this.files[0];
 
-
-        if (!file) {
-
-            if (imagePreview) {
-
-                imagePreview.src = "";
-
-                imagePreview.style.display = "none";
-
-            }
-
-            return;
-        }
-
-
-        /* -----------------------------------------
-           CHECK IMAGE TYPE
-        ----------------------------------------- */
+        if (!file) return;
 
         const allowedTypes = [
             "image/jpeg",
@@ -66,63 +85,37 @@ if (imageInput) {
             "image/gif"
         ];
 
-
         if (!allowedTypes.includes(file.type)) {
 
-            alert(
-                "Please select a JPG, PNG, WEBP or GIF image."
-            );
+            alert("Please select JPG, PNG, WEBP or GIF.");
 
             this.value = "";
 
             return;
         }
 
+        if (file.size > 5 * 1024 * 1024) {
 
-        /* -----------------------------------------
-           CHECK IMAGE SIZE
-           Maximum = 5 MB
-        ----------------------------------------- */
-
-        const maxSize =
-            5 * 1024 * 1024;
-
-
-        if (file.size > maxSize) {
-
-            alert(
-                "Image is too large. Maximum size is 5 MB."
-            );
+            alert("Maximum image size is 5 MB.");
 
             this.value = "";
 
             return;
         }
 
+        const reader = new FileReader();
 
-        /* -----------------------------------------
-           CREATE IMAGE PREVIEW
-        ----------------------------------------- */
+        reader.onload = function (event) {
 
-        const reader =
-            new FileReader();
+            if (imagePreview) {
 
+                imagePreview.src = event.target.result;
 
-        reader.onload =
-            function (event) {
+                imagePreview.style.display = "block";
 
-                if (imagePreview) {
+            }
 
-                    imagePreview.src =
-                        event.target.result;
-
-                    imagePreview.style.display =
-                        "block";
-
-                }
-
-            };
-
+        };
 
         reader.readAsDataURL(file);
 
@@ -131,45 +124,222 @@ if (imageInput) {
 }
 
 
-/* =========================================================
-   3. IMPORTANT PHP FORM SUBMISSION
-========================================================= */
+/* 5. UPLOAD IMAGE TO SUPABASE STORAGE */
 
-/*
-   DO NOT use event.preventDefault() here.
+async function uploadBusinessImage(file) {
 
-   The form must be allowed to submit normally to:
+    if (!file) return "";
 
-       upload.php
+    const extension =
+        file.name.split(".").pop().toLowerCase();
 
-   This sends:
+    const allowed = ["jpg", "jpeg", "png", "webp", "gif"];
 
-   - business information
-   - image
-   - POST data
+    if (!allowed.includes(extension)) {
 
-   to the PHP server.
-*/
+        throw new Error("Unsupported image format.");
 
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+
+        throw new Error("Image exceeds 5 MB.");
+
+    }
+
+    const fileName =
+        `${crypto.randomUUID()}.${extension}`;
+
+    const filePath =
+        `advertisements/${fileName}`;
+
+    const uploadResponse = await fetch(
+        `${STORAGE_URL}/${BUCKET}/${filePath}`,
+        {
+            method: "POST",
+
+            headers: supabaseHeaders({
+                "Content-Type": file.type,
+                "x-upsert": "false"
+            }),
+
+            body: file
+        }
+    );
+
+    if (!uploadResponse.ok) {
+
+        const error = await uploadResponse.text();
+
+        throw new Error("Image upload failed: " + error);
+
+    }
+
+    return (
+        `${SUPABASE_URL}/storage/v1/object/public/` +
+        `${BUCKET}/${filePath}`
+    );
+
+}
+
+
+/* 6. SUBMIT ADVERTISEMENT TO SUPABASE */
 
 if (advertisementForm) {
 
     advertisementForm.addEventListener(
         "submit",
-        function () {
+        async function (event) {
+
+            event.preventDefault();
 
             const submitButton =
                 advertisementForm.querySelector(
                     'button[type="submit"]'
                 );
 
+            const originalText =
+                submitButton
+                    ? submitButton.textContent
+                    : "";
 
-            if (submitButton) {
+            try {
 
-                submitButton.disabled = true;
+                if (submitButton) {
 
-                submitButton.textContent =
-                    "Uploading Advertisement...";
+                    submitButton.disabled = true;
+
+                    submitButton.textContent =
+                        "Uploading Advertisement...";
+
+                }
+
+                const formData =
+                    new FormData(advertisementForm);
+
+                // Read fields by their HTML name attributes.
+                const getValue = (...names) => {
+
+                    for (const name of names) {
+
+                        const value = formData.get(name);
+
+                        if (value !== null && String(value).trim()) {
+                            return String(value).trim();
+                        }
+
+                    }
+
+                    return "";
+
+                };
+
+                const businessName =
+                    getValue("business_name", "businessName");
+
+                const productName =
+                    getValue("product_name", "productName");
+
+                if (!businessName || !productName) {
+
+                    throw new Error(
+                        "Business name and product name are required."
+                    );
+
+                }
+
+                const file =
+                    imageInput?.files?.[0] || null;
+
+                // Upload image first.
+                const imagePath =
+                    await uploadBusinessImage(file);
+
+                // Prepare database record.
+                const advertisement = {
+
+                    business_name: businessName,
+
+                    product_name: productName,
+
+                    category:
+                        getValue("category"),
+
+                    description:
+                        getValue("description"),
+
+                    location:
+                        getValue("location"),
+
+                    price:
+                        Number(
+                            getValue("price") || 0
+                        ),
+
+                    whatsapp:
+                        getValue("whatsapp"),
+
+                    image_path: imagePath
+
+                };
+
+                // Save advertisement in Supabase.
+                const response = await fetch(
+                    REST_URL,
+                    {
+                        method: "POST",
+
+                        headers: supabaseHeaders({
+                            "Content-Type": "application/json",
+                            "Prefer": "return=representation"
+                        }),
+
+                        body: JSON.stringify(advertisement)
+                    }
+                );
+
+                if (!response.ok) {
+
+                    const error = await response.text();
+
+                    throw new Error(
+                        "Database error: " + error
+                    );
+
+                }
+
+                alert(
+                    "Your advertisement was successfully submitted!"
+                );
+
+                advertisementForm.reset();
+
+                if (imagePreview) {
+
+                    imagePreview.src = "";
+
+                    imagePreview.style.display = "none";
+
+                }
+
+                await loadAdvertisements();
+
+            } catch (error) {
+
+                console.error(error);
+
+                alert(error.message);
+
+            } finally {
+
+                if (submitButton) {
+
+                    submitButton.disabled = false;
+
+                    submitButton.textContent =
+                        originalText;
+
+                }
 
             }
 
@@ -179,80 +349,52 @@ if (advertisementForm) {
 }
 
 
-/* =========================================================
-   4. LOAD ADVERTISEMENTS
-========================================================= */
+/* 7. LOAD ADVERTISEMENTS FROM SUPABASE */
+
+let allAdvertisements = [];
 
 async function loadAdvertisements() {
 
-    if (!productGrid) {
-
-        return;
-
-    }
-
+    if (!productGrid) return;
 
     productGrid.innerHTML = `
-
         <div class="loading-message">
-
-            Loading advertisements...
-
+            Loading BONGX031 advertisements...
         </div>
-
     `;
-
 
     try {
 
-        /*
-           businesses.php should return JSON
-           containing advertisements from MySQL.
-        */
-
-        const response =
-            await fetch("businesses.php");
-
+        const response = await fetch(
+            `${REST_URL}?select=*&order=created_at.desc`,
+            {
+                method: "GET",
+                headers: supabaseHeaders()
+            }
+        );
 
         if (!response.ok) {
 
             throw new Error(
-                "Could not connect to businesses.php"
+                "Could not load advertisements: " +
+                await response.text()
             );
 
         }
 
+        allAdvertisements = await response.json();
 
-        const data =
-            await response.json();
-
-
-        displayAdvertisements(data);
-
+        displayAdvertisements(allAdvertisements);
 
     } catch (error) {
 
-        console.error(
-            "Marketplace error:",
-            error
-        );
-
+        console.error(error);
 
         productGrid.innerHTML = `
-
             <div class="no-products">
-
-                <h3>
-                    Advertisements could not be loaded
-                </h3>
-
-                <p>
-                    Please make sure PHP and MySQL
-                    are running.
-                </p>
-
+                <h3>Advertisements could not be loaded</h3>
+                <p>Check your Supabase configuration and database policies.</p>
             </div>
-
         `;
 
     }
@@ -260,316 +402,193 @@ async function loadAdvertisements() {
 }
 
 
-/* =========================================================
-   5. DISPLAY ADVERTISEMENTS
-========================================================= */
+/* 8. DISPLAY ADVERTISEMENTS */
 
 function displayAdvertisements(advertisements) {
 
-    if (!productGrid) {
-
-        return;
-
-    }
-
+    if (!productGrid) return;
 
     productGrid.innerHTML = "";
 
-
-    if (
-        !advertisements ||
-        advertisements.length === 0
-    ) {
+    if (!advertisements || advertisements.length === 0) {
 
         productGrid.innerHTML = `
-
             <div class="no-products">
-
-                <h3>
-                    No advertisements found
-                </h3>
-
-                <p>
-                    Be the first business to advertise
-                    on BONGX031.
-                </p>
-
+                <h3>No advertisements found</h3>
+                <p>Be the first business to advertise on BONGX031.</p>
             </div>
-
         `;
 
         return;
 
     }
 
+    advertisements.forEach(business => {
 
-    advertisements.forEach(
-        function (business) {
+        const card = document.createElement("div");
 
+        card.className = "product-card";
 
-            /* =====================================
-               CREATE PRODUCT CARD
-            ===================================== */
+        const imageContainer =
+            document.createElement("div");
 
-            const card =
-                document.createElement("div");
+        imageContainer.className = "product-image";
 
+        const image = document.createElement("img");
 
-            card.className =
-                "product-card";
+        image.src = business.image_path || "";
 
+        image.alt = business.product_name || "Business advertisement";
 
-            /* =====================================
-               WHATSAPP NUMBER
-            ===================================== */
+        image.loading = "lazy";
 
-            let whatsappNumber =
-                String(
-                    business.whatsapp || ""
-                ).replace(/\D/g, "");
+        imageContainer.appendChild(image);
 
+        const category = document.createElement("span");
 
-            /*
-               Convert:
+        category.className = "category";
 
-               0786701301
+        category.textContent = business.category || "General";
 
-               to:
+        imageContainer.appendChild(category);
 
-               27786701301
-            */
+        const info = document.createElement("div");
 
-            if (
-                whatsappNumber.startsWith("0")
-            ) {
+        info.className = "product-info";
 
-                whatsappNumber =
-                    "27" +
-                    whatsappNumber.substring(1);
+        const businessTitle = document.createElement("h3");
 
-            }
+        businessTitle.className = "business-name";
 
+        businessTitle.textContent = business.business_name || "";
 
-            /* =====================================
-               WHATSAPP MESSAGE
-            ===================================== */
+        const productTitle = document.createElement("h4");
 
-            const whatsappMessage =
-                encodeURIComponent(
-                    "Hello, I am interested in " +
-                    (
-                        business.product_name ||
-                        "your product"
-                    ) +
-                    " advertised on BONGX031."
-                );
+        productTitle.textContent = business.product_name || "";
 
+        const description = document.createElement("p");
 
-            const whatsappURL =
-                `https://wa.me/${whatsappNumber}?text=${whatsappMessage}`;
+        description.className = "description";
 
+        description.textContent = business.description || "";
 
-            /* =====================================
-               IMAGE PATH
+        const location = document.createElement("p");
 
-               MySQL uses:
+        location.className = "location";
 
-               image_path
+        location.textContent = "📍 " + (business.location || "");
 
-               NOT image_url
-            ===================================== */
+        const bottom = document.createElement("div");
 
-            const imagePath =
-                business.image_path ||
-                "";
+        bottom.className = "product-bottom";
 
+        const price = document.createElement("span");
 
-            /* =====================================
-               PRODUCT CARD
-            ===================================== */
+        price.className = "price";
 
-            card.innerHTML = `
+        price.textContent =
+            "R" + Number(business.price || 0).toFixed(2);
 
-                <div class="product-image">
+        const whatsapp = document.createElement("a");
 
-                    <img
-                        src="${escapeHTML(imagePath)}"
-                        alt="${escapeHTML(
-                            business.product_name
-                        )}"
-                        loading="lazy"
-                    >
+        whatsapp.className = "whatsapp-btn";
 
+        let number = String(business.whatsapp || "")
+            .replace(/\D/g, "");
 
-                    <span class="category">
+        if (number.startsWith("0")) {
 
-                        ${escapeHTML(
-                            business.category
-                        )}
-
-                    </span>
-
-                </div>
-
-
-                <div class="product-info">
-
-
-                    <h3 class="business-name">
-
-                        ${escapeHTML(
-                            business.business_name
-                        )}
-
-                    </h3>
-
-
-                    <h4>
-
-                        ${escapeHTML(
-                            business.product_name
-                        )}
-
-                    </h4>
-
-
-                    <p class="description">
-
-                        ${escapeHTML(
-                            business.description
-                        )}
-
-                    </p>
-
-
-                    <p class="location">
-
-                        📍
-                        ${escapeHTML(
-                            business.location
-                        )}
-
-                    </p>
-
-
-                    <div class="product-bottom">
-
-
-                        <span class="price">
-
-                            R${escapeHTML(
-                                business.price
-                            )}
-
-                        </span>
-
-
-                        <a
-                            href="${whatsappURL}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="whatsapp-btn"
-                        >
-
-                            WhatsApp
-
-                        </a>
-
-
-                    </div>
-
-                </div>
-
-            `;
-
-
-            productGrid.appendChild(card);
+            number = "27" + number.substring(1);
 
         }
-    );
+
+        const validNumber = /^27\d{9}$/.test(number);
+
+        if (validNumber) {
+
+            const message = encodeURIComponent(
+                "Hello, I am interested in " +
+                (business.product_name || "your product") +
+                " advertised on BONGX031."
+            );
+
+            whatsapp.href =
+                `https://wa.me/${number}?text=${message}`;
+
+            whatsapp.target = "_blank";
+
+            whatsapp.rel = "noopener noreferrer";
+
+            whatsapp.textContent = "WhatsApp";
+
+        } else {
+
+            whatsapp.textContent = "Contact unavailable";
+
+        }
+
+        bottom.appendChild(price);
+
+        bottom.appendChild(whatsapp);
+
+        info.appendChild(businessTitle);
+
+        info.appendChild(productTitle);
+
+        info.appendChild(description);
+
+        info.appendChild(location);
+
+        info.appendChild(bottom);
+
+        card.appendChild(imageContainer);
+
+        card.appendChild(info);
+
+        productGrid.appendChild(card);
+
+    });
 
 }
 
 
-/* =========================================================
-   6. SEARCH ADVERTISEMENTS
-========================================================= */
+/* 9. SEARCH AND CATEGORY FILTER */
 
 function searchAdvertisements() {
 
-    const search =
-        searchInput
-            ? searchInput.value.trim().toLowerCase()
-            : "";
+    const search = searchInput
+        ? searchInput.value.trim().toLowerCase()
+        : "";
 
+    const selectedCategory = categoryFilter
+        ? categoryFilter.value.toLowerCase()
+        : "all";
 
-    const selectedCategory =
-        categoryFilter
-            ? categoryFilter.value.toLowerCase()
-            : "all";
+    const filtered = allAdvertisements.filter(business => {
 
+        const text = [
+            business.business_name,
+            business.product_name,
+            business.description,
+            business.location,
+            business.category
+        ].join(" ").toLowerCase();
 
-    const cards =
-        document.querySelectorAll(
-            ".product-card"
-        );
+        const matchesSearch =
+            text.includes(search);
 
+        const matchesCategory =
+            selectedCategory === "all" ||
+            String(business.category || "").toLowerCase() ===
+            selectedCategory;
 
-    cards.forEach(
-        function (card) {
+        return matchesSearch && matchesCategory;
 
-            const cardText =
-                card.textContent.toLowerCase();
+    });
 
-
-            const categoryElement =
-                card.querySelector(
-                    ".category"
-                );
-
-
-            const cardCategory =
-                categoryElement
-                    ? categoryElement.textContent
-                        .trim()
-                        .toLowerCase()
-                    : "";
-
-
-            const matchesSearch =
-                !search ||
-                cardText.includes(search);
-
-
-            const matchesCategory =
-                selectedCategory === "all" ||
-                cardCategory === selectedCategory;
-
-
-            if (
-                matchesSearch &&
-                matchesCategory
-            ) {
-
-                card.style.display =
-                    "";
-
-            } else {
-
-                card.style.display =
-                    "none";
-
-            }
-
-        }
-    );
+    displayAdvertisements(filtered);
 
 }
-
-
-/* =========================================================
-   7. SEARCH BUTTON
-========================================================= */
 
 if (searchButton) {
 
@@ -580,11 +599,6 @@ if (searchButton) {
 
 }
 
-
-/* =========================================================
-   8. LIVE SEARCH
-========================================================= */
-
 if (searchInput) {
 
     searchInput.addEventListener(
@@ -593,11 +607,6 @@ if (searchInput) {
     );
 
 }
-
-
-/* =========================================================
-   9. CATEGORY FILTER
-========================================================= */
 
 if (categoryFilter) {
 
@@ -609,159 +618,63 @@ if (categoryFilter) {
 }
 
 
-/* =========================================================
-   10. ESCAPE HTML
-========================================================= */
+/* 10. MOBILE MENU */
 
-function escapeHTML(text) {
+if (menuButton && navMenu) {
 
-    if (
-        text === null ||
-        text === undefined
-    ) {
+    menuButton.addEventListener("click", function () {
 
-        return "";
+        navMenu.classList.toggle("active");
 
-    }
-
-
-    return String(text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
+    });
 
 }
 
+document.querySelectorAll("#navMenu a").forEach(link => {
 
-/* =========================================================
-   11. MOBILE MENU
-========================================================= */
+    link.addEventListener("click", function () {
 
-const menuButton =
-    document.getElementById(
-        "menuButton"
-    );
+        navMenu?.classList.remove("active");
 
+    });
 
-const navMenu =
-    document.getElementById(
-        "navMenu"
-    );
+});
 
 
-if (
-    menuButton &&
-    navMenu
-) {
-
-    menuButton.addEventListener(
-        "click",
-        function () {
-
-            navMenu.classList.toggle(
-                "active"
-            );
-
-        }
-    );
-
-}
-
-
-/* =========================================================
-   12. CLOSE MOBILE MENU
-========================================================= */
-
-const navLinks =
-    document.querySelectorAll(
-        "#navMenu a"
-    );
-
-
-navLinks.forEach(
-    function (link) {
-
-        link.addEventListener(
-            "click",
-            function () {
-
-                if (navMenu) {
-
-                    navMenu.classList.remove(
-                        "active"
-                    );
-
-                }
-
-            }
-        );
-
-    }
-);
-
-
-/* =========================================================
-   13. BACK TO TOP
-========================================================= */
-
-const topButton =
-    document.getElementById(
-        "backToTop"
-    );
-
+/* 11. BACK TO TOP */
 
 if (topButton) {
 
-    window.addEventListener(
-        "scroll",
-        function () {
+    window.addEventListener("scroll", function () {
 
-            if (
-                window.scrollY > 400
-            ) {
+        if (window.scrollY > 400) {
 
-                topButton.classList.add(
-                    "show"
-                );
+            topButton.classList.add("show");
 
-            } else {
+        } else {
 
-                topButton.classList.remove(
-                    "show"
-                );
-
-            }
+            topButton.classList.remove("show");
 
         }
-    );
 
+    });
 
-    topButton.addEventListener(
-        "click",
-        function () {
+    topButton.addEventListener("click", function () {
 
-            window.scrollTo({
-                top: 0,
-                behavior: "smooth"
-            });
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
 
-        }
-    );
+    });
 
 }
 
 
-/* =========================================================
-   14. LOAD DATABASE ADVERTISEMENTS
-========================================================= */
+/* 12. INITIALIZE BONGX031 */
 
-document.addEventListener(
-    "DOMContentLoaded",
-    function () {
+document.addEventListener("DOMContentLoaded", function () {
 
-        loadAdvertisements();
+    loadAdvertisements();
 
-    }
-);
+});
