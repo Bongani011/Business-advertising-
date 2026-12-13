@@ -1,7 +1,7 @@
 
 /* =====================================================
    BONGX031 BUSINESS ADVERTISING
-   COMPLETE SUPABASE INTEGRATION
+   SUPABASE INTEGRATION
 ===================================================== */
 
 
@@ -11,10 +11,9 @@ const SUPABASE_URL =
     "https://fujvzfexlpytalsnzlvf.supabase.co";
 
 const SUPABASE_KEY =
-    "YOUR_SB_PUBLISHABLE_KEY_HERE";
+    "sb_publishable_Zyfy56aRAOw93zMAABujJQ_5jj5XTU0";
 
 const TABLE = "businesses";
-
 const BUCKET = "business-images";
 
 const REST_URL =
@@ -57,39 +56,32 @@ const topButton =
     document.getElementById("backToTop");
 
 
-/* 3. SUPABASE HEADERS */
+/* 3. HEADERS */
 
 function supabaseHeaders(extra = {}) {
-
     return {
         "apikey": SUPABASE_KEY,
         ...extra
     };
-
 }
 
 
-/* 4. CHECK CONFIGURATION */
+/* 4. CONFIGURATION CHECK */
 
 function checkConfiguration() {
-
     if (
         !SUPABASE_URL ||
         !SUPABASE_KEY ||
         SUPABASE_KEY === "YOUR_SB_PUBLISHABLE_KEY_HERE"
     ) {
-        throw new Error(
-            "Please configure your Supabase URL and publishable key."
-        );
+        throw new Error("Supabase configuration is missing.");
     }
-
 }
 
 
 /* 5. IMAGE PREVIEW */
 
 if (imageInput) {
-
     imageInput.addEventListener("change", function () {
 
         const file = this.files[0];
@@ -104,45 +96,32 @@ if (imageInput) {
         ];
 
         if (!allowedTypes.includes(file.type)) {
-
-            alert("Please select JPG, PNG, WEBP or GIF.");
-
+            alert("Select JPG, PNG, WEBP or GIF.");
             this.value = "";
-
             return;
         }
 
         if (file.size > 5 * 1024 * 1024) {
-
             alert("Maximum image size is 5 MB.");
-
             this.value = "";
-
             return;
         }
 
         const reader = new FileReader();
 
         reader.onload = function (event) {
-
             if (imagePreview) {
-
                 imagePreview.src = event.target.result;
-
                 imagePreview.style.display = "block";
-
             }
-
         };
 
         reader.readAsDataURL(file);
-
     });
-
 }
 
 
-/* 6. UPLOAD BUSINESS IMAGE */
+/* 6. UPLOAD IMAGE TO SUPABASE */
 
 async function uploadBusinessImage(file) {
 
@@ -158,15 +137,15 @@ async function uploadBusinessImage(file) {
     ];
 
     if (!allowedTypes.includes(file.type)) {
-
         throw new Error("Unsupported image format.");
-
     }
 
     if (file.size > 5 * 1024 * 1024) {
-
         throw new Error("Image exceeds 5 MB.");
+    }
 
+    if (!crypto.randomUUID) {
+        throw new Error("Your browser does not support secure file naming.");
     }
 
     const extension =
@@ -186,7 +165,6 @@ async function uploadBusinessImage(file) {
     try {
 
         response = await fetch(uploadURL, {
-
             method: "POST",
 
             headers: supabaseHeaders({
@@ -195,17 +173,15 @@ async function uploadBusinessImage(file) {
             }),
 
             body: file
-
         });
 
     } catch (error) {
 
-        console.error("Storage connection error:", error);
+        console.error("Storage network error:", error);
 
         throw new Error(
-            "Cannot connect to Supabase Storage. Check your internet and Supabase URL."
+            "Cannot connect to Supabase Storage. Check internet, URL and network access."
         );
-
     }
 
     if (!response.ok) {
@@ -215,14 +191,12 @@ async function uploadBusinessImage(file) {
         throw new Error(
             `Image upload failed (${response.status}): ${error}`
         );
-
     }
 
     return (
         `${SUPABASE_URL}/storage/v1/object/public/` +
         `${BUCKET}/${filePath}`
     );
-
 }
 
 
@@ -249,12 +223,9 @@ if (advertisementForm) {
                 checkConfiguration();
 
                 if (submitButton) {
-
                     submitButton.disabled = true;
-
                     submitButton.textContent =
                         "Uploading Advertisement...";
-
                 }
 
                 const formData =
@@ -270,15 +241,11 @@ if (advertisementForm) {
                             value !== null &&
                             String(value).trim()
                         ) {
-
                             return String(value).trim();
-
                         }
-
                     }
 
                     return "";
-
                 };
 
                 const businessName =
@@ -288,22 +255,26 @@ if (advertisementForm) {
                     getValue("product_name", "productName");
 
                 if (!businessName || !productName) {
-
                     throw new Error(
                         "Business name and product name are required."
                     );
-
                 }
 
                 const file =
                     imageInput?.files?.[0] || null;
 
-                // Upload picture first
-
                 const imagePath =
                     await uploadBusinessImage(file);
 
-                // Prepare advertisement
+                const priceValue =
+                    getValue("price");
+
+                const price =
+                    priceValue === "" ? 0 : Number(priceValue);
+
+                if (!Number.isFinite(price) || price < 0) {
+                    throw new Error("Enter a valid price.");
+                }
 
                 const advertisement = {
 
@@ -317,9 +288,7 @@ if (advertisementForm) {
 
                     location: getValue("location"),
 
-                    price: Number(
-                        getValue("price") || 0
-                    ),
+                    price: price,
 
                     whatsapp: getValue("whatsapp"),
 
@@ -327,49 +296,36 @@ if (advertisementForm) {
 
                 };
 
-                // Save to database
-
                 const response = await fetch(
                     REST_URL,
                     {
-
                         method: "POST",
 
                         headers: supabaseHeaders({
-
                             "Content-Type": "application/json",
-
                             "Prefer": "return=representation"
-
                         }),
 
                         body: JSON.stringify(advertisement)
-
                     }
                 );
 
                 if (!response.ok) {
-
-                    const error = await response.text();
-
                     throw new Error(
-                        "Database error: " + error
+                        "Database error: " +
+                        await response.text()
                     );
-
                 }
 
                 alert(
-                    "Advertisement successfully submitted!"
+                    "Your advertisement was successfully submitted!"
                 );
 
                 advertisementForm.reset();
 
                 if (imagePreview) {
-
                     imagePreview.src = "";
-
                     imagePreview.style.display = "none";
-
                 }
 
                 await loadAdvertisements();
@@ -383,17 +339,13 @@ if (advertisementForm) {
             } finally {
 
                 if (submitButton) {
-
                     submitButton.disabled = false;
-
                     submitButton.textContent = originalText;
-
                 }
 
             }
 
         }
-
     );
 
 }
@@ -419,19 +371,14 @@ async function loadAdvertisements() {
 
         const response = await fetch(
             `${REST_URL}?select=*&order=created_at.desc`,
-
             {
                 method: "GET",
-
                 headers: supabaseHeaders()
-
             }
         );
 
         if (!response.ok) {
-
             throw new Error(await response.text());
-
         }
 
         allAdvertisements = await response.json();
@@ -448,9 +395,7 @@ async function loadAdvertisements() {
                 <p>${escapeHTML(error.message)}</p>
             </div>
         `;
-
     }
-
 }
 
 
@@ -468,7 +413,6 @@ function escapeHTML(value) {
             "'": "&#039;"
         })[character]
     );
-
 }
 
 
@@ -490,13 +434,11 @@ function displayAdvertisements(advertisements) {
         `;
 
         return;
-
     }
 
     advertisements.forEach(business => {
 
         const card = document.createElement("div");
-
         card.className = "product-card";
 
         const imageContainer =
@@ -504,68 +446,51 @@ function displayAdvertisements(advertisements) {
 
         imageContainer.className = "product-image";
 
-        const image = document.createElement("img");
-
         if (business.image_path) {
 
+            const image = document.createElement("img");
+
             image.src = business.image_path;
+            image.alt = business.product_name || "Advertisement";
+            image.loading = "lazy";
 
+            imageContainer.appendChild(image);
         }
-
-        image.alt =
-            business.product_name || "Business advertisement";
-
-        image.loading = "lazy";
-
-        imageContainer.appendChild(image);
 
         const category = document.createElement("span");
 
         category.className = "category";
-
-        category.textContent =
-            business.category || "General";
+        category.textContent = business.category || "General";
 
         imageContainer.appendChild(category);
 
         const info = document.createElement("div");
-
         info.className = "product-info";
 
         const businessTitle = document.createElement("h3");
 
         businessTitle.className = "business-name";
-
-        businessTitle.textContent =
-            business.business_name || "";
+        businessTitle.textContent = business.business_name || "";
 
         const productTitle = document.createElement("h4");
-
-        productTitle.textContent =
-            business.product_name || "";
+        productTitle.textContent = business.product_name || "";
 
         const description = document.createElement("p");
 
         description.className = "description";
-
-        description.textContent =
-            business.description || "";
+        description.textContent = business.description || "";
 
         const location = document.createElement("p");
 
         location.className = "location";
-
-        location.textContent =
-            "📍 " + (business.location || "");
+        location.textContent = "📍 " + (business.location || "");
 
         const bottom = document.createElement("div");
-
         bottom.className = "product-bottom";
 
         const price = document.createElement("span");
 
         price.className = "price";
-
         price.textContent =
             "R" + Number(business.price || 0).toFixed(2);
 
@@ -577,9 +502,7 @@ function displayAdvertisements(advertisements) {
             .replace(/\D/g, "");
 
         if (number.startsWith("0")) {
-
             number = "27" + number.substring(1);
-
         }
 
         if (/^27\d{9}$/.test(number)) {
@@ -594,40 +517,29 @@ function displayAdvertisements(advertisements) {
                 `https://wa.me/${number}?text=${message}`;
 
             whatsapp.target = "_blank";
-
             whatsapp.rel = "noopener noreferrer";
-
             whatsapp.textContent = "WhatsApp";
 
         } else {
 
-            whatsapp.textContent =
-                "Contact unavailable";
-
+            whatsapp.textContent = "Contact unavailable";
         }
 
         bottom.appendChild(price);
-
         bottom.appendChild(whatsapp);
 
         info.appendChild(businessTitle);
-
         info.appendChild(productTitle);
-
         info.appendChild(description);
-
         info.appendChild(location);
-
         info.appendChild(bottom);
 
         card.appendChild(imageContainer);
-
         card.appendChild(info);
 
         productGrid.appendChild(card);
 
     });
-
 }
 
 
@@ -646,17 +558,11 @@ function searchAdvertisements() {
     const filtered = allAdvertisements.filter(business => {
 
         const text = [
-
             business.business_name,
-
             business.product_name,
-
             business.description,
-
             business.location,
-
             business.category
-
         ].join(" ").toLowerCase();
 
         const matchesSearch =
@@ -668,42 +574,34 @@ function searchAdvertisements() {
             selectedCategory;
 
         return matchesSearch && matchesCategory;
-
     });
 
     displayAdvertisements(filtered);
-
 }
 
 if (searchButton) {
-
     searchButton.addEventListener(
         "click",
         searchAdvertisements
     );
-
 }
 
 if (searchInput) {
-
     searchInput.addEventListener(
         "input",
         searchAdvertisements
     );
-
 }
 
 if (categoryFilter) {
-
     categoryFilter.addEventListener(
         "change",
         searchAdvertisements
     );
-
 }
 
 
-/* 12. MOBILE NAVIGATION */
+/* 12. MOBILE MENU */
 
 if (menuButton && navMenu) {
 
@@ -733,13 +631,9 @@ if (topButton) {
     window.addEventListener("scroll", function () {
 
         if (window.scrollY > 400) {
-
             topButton.classList.add("show");
-
         } else {
-
             topButton.classList.remove("show");
-
         }
 
     });
@@ -747,11 +641,8 @@ if (topButton) {
     topButton.addEventListener("click", function () {
 
         window.scrollTo({
-
             top: 0,
-
             behavior: "smooth"
-
         });
 
     });
@@ -759,7 +650,7 @@ if (topButton) {
 }
 
 
-/* 14. INITIALIZE WEBSITE */
+/* 14. INITIALIZE BONGX031 */
 
 function initializeBONGX031() {
 
