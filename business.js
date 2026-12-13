@@ -1,62 +1,21 @@
 
-/* =====================================================
-   BONGX031 BUSINESS ADVERTISING
-   SUPABASE INTEGRATION
-===================================================== */
+// ==========================================
+// BONGX031 BUSINESS ADVERTISING WEBSITE
+// Supabase Configuration
+// ==========================================
 
-
-/* 1. SUPABASE CONFIGURATION */
-
-const SUPABASE_URL =
-    "https://fujvzfexlpytalsnzlvf.supabase.co";
-
-const SUPABASE_KEY =
-    "sb_publishable_Zyfy56aRAOw93zMAABujJQ_5jj5XTU0";
+const SUPABASE_URL = "https://fujvzfexlpytalsnzlvf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Zyfy56aRAOw93zMAABujJQ_5jj5XTU0";
 
 const TABLE = "businesses";
 const BUCKET = "business-images";
 
-const REST_URL =
-    `${SUPABASE_URL}/rest/v1/${TABLE}`;
+const REST_URL = `${SUPABASE_URL}/rest/v1/${TABLE}`;
+const STORAGE_URL = `${SUPABASE_URL}/storage/v1/object`;
 
-const STORAGE_URL =
-    `${SUPABASE_URL}/storage/v1/object`;
-
-
-/* 2. HTML ELEMENTS */
-
-const advertisementForm =
-    document.getElementById("contactForm");
-
-const imageInput =
-    document.getElementById("businessImage");
-
-const imagePreview =
-    document.getElementById("imagePreview");
-
-const productGrid =
-    document.getElementById("productGrid");
-
-const searchInput =
-    document.getElementById("searchInput");
-
-const categoryFilter =
-    document.getElementById("categoryFilter");
-
-const searchButton =
-    document.getElementById("searchButton");
-
-const menuButton =
-    document.getElementById("menuButton");
-
-const navMenu =
-    document.getElementById("navMenu");
-
-const topButton =
-    document.getElementById("backToTop");
-
-
-/* 3. HEADERS */
+// ==========================================
+// SUPABASE HEADERS
+// ==========================================
 
 function supabaseHeaders(extra = {}) {
     return {
@@ -65,26 +24,35 @@ function supabaseHeaders(extra = {}) {
     };
 }
 
+// ==========================================
+// GET WEBSITE ELEMENTS
+// ==========================================
 
-/* 4. CONFIGURATION CHECK */
+const contactForm = document.getElementById("contactForm");
+const businessImage = document.getElementById("businessImage");
+const imagePreview = document.getElementById("imagePreview");
+const productGrid = document.getElementById("productGrid");
 
-function checkConfiguration() {
-    if (
-        !SUPABASE_URL ||
-        !SUPABASE_KEY ||
-        SUPABASE_KEY === "YOUR_SB_PUBLISHABLE_KEY_HERE"
-    ) {
-        throw new Error("Supabase configuration is missing.");
-    }
-}
+const searchInput = document.getElementById("searchInput");
+const categoryFilter = document.getElementById("categoryFilter");
+const searchButton = document.getElementById("searchButton");
 
+const menuButton = document.getElementById("menuButton");
+const navMenu = document.getElementById("navMenu");
+const backToTop = document.getElementById("backToTop");
 
-/* 5. IMAGE PREVIEW */
+// Store advertisements loaded from Supabase
+let advertisements = [];
 
-if (imageInput) {
-    imageInput.addEventListener("change", function () {
+// ==========================================
+// SHOW IMAGE PREVIEW
+// ==========================================
 
+if (businessImage && imagePreview) {
+    businessImage.addEventListener("change", function () {
         const file = this.files[0];
+
+        imagePreview.innerHTML = "";
 
         if (!file) return;
 
@@ -96,38 +64,38 @@ if (imageInput) {
         ];
 
         if (!allowedTypes.includes(file.type)) {
-            alert("Select JPG, PNG, WEBP or GIF.");
+            alert("Please select a JPG, PNG, WEBP or GIF image.");
             this.value = "";
             return;
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            alert("Maximum image size is 5 MB.");
+            alert("Your image must not exceed 5 MB.");
             this.value = "";
             return;
         }
 
-        const reader = new FileReader();
+        const preview = document.createElement("img");
 
-        reader.onload = function (event) {
-            if (imagePreview) {
-                imagePreview.src = event.target.result;
-                imagePreview.style.display = "block";
-            }
-        };
+        preview.src = URL.createObjectURL(file);
+        preview.alt = "Image preview";
+        preview.style.width = "100%";
+        preview.style.maxWidth = "250px";
+        preview.style.borderRadius = "10px";
+        preview.style.marginTop = "10px";
 
-        reader.readAsDataURL(file);
+        imagePreview.appendChild(preview);
     });
 }
 
+// ==========================================
+// UPLOAD IMAGE TO SUPABASE STORAGE
+// ==========================================
 
-/* 6. UPLOAD IMAGE TO SUPABASE */
-
-async function uploadBusinessImage(file) {
-
-    if (!file) return "";
-
-    checkConfiguration();
+async function uploadImage(file) {
+    if (!file) {
+        return null;
+    }
 
     const allowedTypes = [
         "image/jpeg",
@@ -141,234 +109,180 @@ async function uploadBusinessImage(file) {
     }
 
     if (file.size > 5 * 1024 * 1024) {
-        throw new Error("Image exceeds 5 MB.");
+        throw new Error("Image must not exceed 5 MB.");
     }
 
-    if (!crypto.randomUUID) {
-        throw new Error("Your browser does not support secure file naming.");
-    }
+    const extensionMap = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif"
+    };
 
-    const extension =
-        file.name.split(".").pop().toLowerCase();
+    const extension = extensionMap[file.type];
 
-    const fileName =
-        `${crypto.randomUUID()}.${extension}`;
+    const uniqueName =
+        typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    const filePath =
-        `advertisements/${fileName}`;
+    const filePath = `advertisements/${uniqueName}.${extension}`;
 
     const uploadURL =
         `${STORAGE_URL}/${BUCKET}/${filePath}`;
 
-    let response;
-
-    try {
-
-        response = await fetch(uploadURL, {
-            method: "POST",
-
-            headers: supabaseHeaders({
-                "Content-Type": file.type,
-                "x-upsert": "false"
-            }),
-
-            body: file
-        });
-
-    } catch (error) {
-
-        console.error("Storage network error:", error);
-
-        throw new Error(
-            "Cannot connect to Supabase Storage. Check internet, URL and network access."
-        );
-    }
+    const response = await fetch(uploadURL, {
+        method: "POST",
+        headers: supabaseHeaders({
+            "Content-Type": file.type,
+            "x-upsert": "false"
+        }),
+        body: file
+    });
 
     if (!response.ok) {
-
-        const error = await response.text();
-
-        throw new Error(
-            `Image upload failed (${response.status}): ${error}`
-        );
+        const errorText = await response.text();
+        throw new Error(`Image upload failed: ${errorText}`);
     }
 
-    return (
-        `${SUPABASE_URL}/storage/v1/object/public/` +
-        `${BUCKET}/${filePath}`
-    );
+    // Generate the public image URL
+    return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${filePath}`;
 }
 
+// ==========================================
+// SUBMIT BUSINESS ADVERTISEMENT
+// ==========================================
 
-/* 7. SUBMIT ADVERTISEMENT */
+if (contactForm) {
+    contactForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
 
-if (advertisementForm) {
+        const submitButton = contactForm.querySelector(
+            'button[type="submit"], input[type="submit"]'
+        );
 
-    advertisementForm.addEventListener(
-        "submit",
-        async function (event) {
+        const originalButtonText = submitButton
+            ? submitButton.textContent
+            : "";
 
-            event.preventDefault();
-
-            const submitButton =
-                advertisementForm.querySelector(
-                    'button[type="submit"]'
-                );
-
-            const originalText =
-                submitButton?.textContent || "Submit";
-
-            try {
-
-                checkConfiguration();
-
-                if (submitButton) {
-                    submitButton.disabled = true;
-                    submitButton.textContent =
-                        "Uploading Advertisement...";
-                }
-
-                const formData =
-                    new FormData(advertisementForm);
-
-                const getValue = (...names) => {
-
-                    for (const name of names) {
-
-                        const value = formData.get(name);
-
-                        if (
-                            value !== null &&
-                            String(value).trim()
-                        ) {
-                            return String(value).trim();
-                        }
-                    }
-
-                    return "";
-                };
-
-                const businessName =
-                    getValue("business_name", "businessName");
-
-                const productName =
-                    getValue("product_name", "productName");
-
-                if (!businessName || !productName) {
-                    throw new Error(
-                        "Business name and product name are required."
-                    );
-                }
-
-                const file =
-                    imageInput?.files?.[0] || null;
-
-                const imagePath =
-                    await uploadBusinessImage(file);
-
-                const priceValue =
-                    getValue("price");
-
-                const price =
-                    priceValue === "" ? 0 : Number(priceValue);
-
-                if (!Number.isFinite(price) || price < 0) {
-                    throw new Error("Enter a valid price.");
-                }
-
-                const advertisement = {
-
-                    business_name: businessName,
-
-                    product_name: productName,
-
-                    category: getValue("category"),
-
-                    description: getValue("description"),
-
-                    location: getValue("location"),
-
-                    price: price,
-
-                    whatsapp: getValue("whatsapp"),
-
-                    image_path: imagePath
-
-                };
-
-                const response = await fetch(
-                    REST_URL,
-                    {
-                        method: "POST",
-
-                        headers: supabaseHeaders({
-                            "Content-Type": "application/json",
-                            "Prefer": "return=representation"
-                        }),
-
-                        body: JSON.stringify(advertisement)
-                    }
-                );
-
-                if (!response.ok) {
-                    throw new Error(
-                        "Database error: " +
-                        await response.text()
-                    );
-                }
-
-                alert(
-                    "Your advertisement was successfully submitted!"
-                );
-
-                advertisementForm.reset();
-
-                if (imagePreview) {
-                    imagePreview.src = "";
-                    imagePreview.style.display = "none";
-                }
-
-                await loadAdvertisements();
-
-            } catch (error) {
-
-                console.error("Advertisement error:", error);
-
-                alert(error.message);
-
-            } finally {
-
-                if (submitButton) {
-                    submitButton.disabled = false;
-                    submitButton.textContent = originalText;
-                }
-
+        try {
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.textContent = "Submitting...";
             }
 
-        }
-    );
+            const formData = new FormData(contactForm);
 
+            const businessName =
+                String(formData.get("business_name") || "").trim();
+
+            const productName =
+                String(formData.get("product_name") || "").trim();
+
+            const category =
+                String(formData.get("category") || "").trim();
+
+            const description =
+                String(formData.get("description") || "").trim();
+
+            const location =
+                String(formData.get("location") || "").trim();
+
+            const priceValue =
+                String(formData.get("price") || "").trim();
+
+            const whatsapp =
+                String(formData.get("whatsapp") || "").trim();
+
+            const file = businessImage
+                ? businessImage.files[0]
+                : null;
+
+            if (!businessName || !productName) {
+                throw new Error(
+                    "Please enter your business name and product name."
+                );
+            }
+
+            let imageURL = null;
+
+            // Upload image if the user selected one
+            if (file) {
+                imageURL = await uploadImage(file);
+            }
+
+            const price = priceValue === ""
+                ? 0
+                : Number(priceValue);
+
+            if (!Number.isFinite(price) || price < 0) {
+                throw new Error("Please enter a valid price.");
+            }
+
+            // Advertisement data
+            const advertisement = {
+                business_name: businessName,
+                product_name: productName,
+                category: category || null,
+                description: description || null,
+                location: location || null,
+                price: price,
+                whatsapp: whatsapp || null,
+                image_path: imageURL
+            };
+
+            // Save advertisement in Supabase database
+            const response = await fetch(REST_URL, {
+                method: "POST",
+                headers: supabaseHeaders({
+                    "Content-Type": "application/json",
+                    "Prefer": "return=representation"
+                }),
+                body: JSON.stringify(advertisement)
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+
+                throw new Error(
+                    `Advertisement submission failed: ${errorText}`
+                );
+            }
+
+            alert("Your advertisement has been submitted successfully!");
+
+            contactForm.reset();
+
+            if (imagePreview) {
+                imagePreview.innerHTML = "";
+            }
+
+            await loadAdvertisements();
+
+        } catch (error) {
+            console.error("Submission error:", error);
+
+            alert(error.message || "Something went wrong. Please try again.");
+
+        } finally {
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.textContent = originalButtonText || "Submit";
+            }
+        }
+    });
 }
 
-
-/* 8. LOAD ADVERTISEMENTS */
-
-let allAdvertisements = [];
+// ==========================================
+// LOAD ADVERTISEMENTS FROM SUPABASE
+// ==========================================
 
 async function loadAdvertisements() {
-
     if (!productGrid) return;
 
+    productGrid.innerHTML = "<p>Loading advertisements...</p>";
+
     try {
-
-        checkConfiguration();
-
-        productGrid.innerHTML = `
-            <div class="loading-message">
-                Loading BONGX031 advertisements...
-            </div>
-        `;
-
         const response = await fetch(
             `${REST_URL}?select=*&order=created_at.desc`,
             {
@@ -378,200 +292,137 @@ async function loadAdvertisements() {
         );
 
         if (!response.ok) {
-            throw new Error(await response.text());
+            const errorText = await response.text();
+            throw new Error(errorText);
         }
 
-        allAdvertisements = await response.json();
+        advertisements = await response.json();
 
-        displayAdvertisements(allAdvertisements);
+        displayAdvertisements(advertisements);
 
     } catch (error) {
-
         console.error("Loading error:", error);
 
-        productGrid.innerHTML = `
-            <div class="no-products">
-                <h3>Advertisements could not be loaded</h3>
-                <p>${escapeHTML(error.message)}</p>
-            </div>
-        `;
+        productGrid.innerHTML =
+            "<p>Unable to load advertisements. Please try again later.</p>";
     }
 }
 
+// ==========================================
+// DISPLAY ADVERTISEMENTS
+// ==========================================
 
-/* 9. SAFE TEXT DISPLAY */
-
-function escapeHTML(value) {
-
-    return String(value ?? "").replace(
-        /[&<>"']/g,
-        character => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        })[character]
-    );
-}
-
-
-/* 10. DISPLAY ADVERTISEMENTS */
-
-function displayAdvertisements(advertisements) {
-
+function displayAdvertisements(items) {
     if (!productGrid) return;
 
     productGrid.innerHTML = "";
 
-    if (!advertisements || advertisements.length === 0) {
-
-        productGrid.innerHTML = `
-            <div class="no-products">
-                <h3>No advertisements found</h3>
-                <p>Be the first business to advertise on BONGX031.</p>
-            </div>
-        `;
-
+    if (!items || items.length === 0) {
+        productGrid.innerHTML =
+            "<p>No advertisements available yet.</p>";
         return;
     }
 
-    advertisements.forEach(business => {
-
+    items.forEach(function (item) {
         const card = document.createElement("div");
         card.className = "product-card";
 
-        const imageContainer =
-            document.createElement("div");
-
-        imageContainer.className = "product-image";
-
-        if (business.image_path) {
-
+        // Product image
+        if (item.image_path) {
             const image = document.createElement("img");
 
-            image.src = business.image_path;
-            image.alt = business.product_name || "Advertisement";
+            image.src = item.image_path;
+            image.alt = item.product_name || "Advertisement image";
             image.loading = "lazy";
 
-            imageContainer.appendChild(image);
+            card.appendChild(image);
         }
 
-        const category = document.createElement("span");
+        const content = document.createElement("div");
+        content.className = "product-info";
 
-        category.className = "category";
-        category.textContent = business.category || "General";
+        const business = document.createElement("h3");
+        business.textContent = item.business_name || "Business";
 
-        imageContainer.appendChild(category);
+        const product = document.createElement("h4");
+        product.textContent = item.product_name || "Product";
 
-        const info = document.createElement("div");
-        info.className = "product-info";
-
-        const businessTitle = document.createElement("h3");
-
-        businessTitle.className = "business-name";
-        businessTitle.textContent = business.business_name || "";
-
-        const productTitle = document.createElement("h4");
-        productTitle.textContent = business.product_name || "";
+        const category = document.createElement("p");
+        category.textContent = item.category || "";
 
         const description = document.createElement("p");
-
-        description.className = "description";
-        description.textContent = business.description || "";
+        description.textContent = item.description || "";
 
         const location = document.createElement("p");
+        location.textContent = item.location
+            ? `Location: ${item.location}`
+            : "";
 
-        location.className = "location";
-        location.textContent = "📍 " + (business.location || "");
+        const price = document.createElement("p");
+        price.className = "product-price";
+        price.textContent = `Price: R${Number(item.price || 0).toFixed(2)}`;
 
-        const bottom = document.createElement("div");
-        bottom.className = "product-bottom";
+        content.appendChild(business);
+        content.appendChild(product);
+        content.appendChild(category);
+        content.appendChild(description);
+        content.appendChild(location);
+        content.appendChild(price);
 
-        const price = document.createElement("span");
+        // WhatsApp contact button
+        if (item.whatsapp) {
+            const whatsappButton = document.createElement("a");
 
-        price.className = "price";
-        price.textContent =
-            "R" + Number(business.price || 0).toFixed(2);
+            const phone = String(item.whatsapp).replace(/\D/g, "");
 
-        const whatsapp = document.createElement("a");
+            whatsappButton.href =
+                `https://wa.me/${phone}`;
 
-        whatsapp.className = "whatsapp-btn";
+            whatsappButton.target = "_blank";
+            whatsappButton.rel = "noopener noreferrer";
+            whatsappButton.textContent = "Contact on WhatsApp";
+            whatsappButton.className = "whatsapp-button";
 
-        let number = String(business.whatsapp || "")
-            .replace(/\D/g, "");
-
-        if (number.startsWith("0")) {
-            number = "27" + number.substring(1);
+            content.appendChild(whatsappButton);
         }
 
-        if (/^27\d{9}$/.test(number)) {
-
-            const message = encodeURIComponent(
-                "Hello, I am interested in " +
-                (business.product_name || "your product") +
-                " advertised on BONGX031."
-            );
-
-            whatsapp.href =
-                `https://wa.me/${number}?text=${message}`;
-
-            whatsapp.target = "_blank";
-            whatsapp.rel = "noopener noreferrer";
-            whatsapp.textContent = "WhatsApp";
-
-        } else {
-
-            whatsapp.textContent = "Contact unavailable";
-        }
-
-        bottom.appendChild(price);
-        bottom.appendChild(whatsapp);
-
-        info.appendChild(businessTitle);
-        info.appendChild(productTitle);
-        info.appendChild(description);
-        info.appendChild(location);
-        info.appendChild(bottom);
-
-        card.appendChild(imageContainer);
-        card.appendChild(info);
-
+        card.appendChild(content);
         productGrid.appendChild(card);
-
     });
 }
 
+// ==========================================
+// SEARCH AND CATEGORY FILTER
+// ==========================================
 
-/* 11. SEARCH AND CATEGORY FILTER */
-
-function searchAdvertisements() {
-
-    const search = searchInput
-        ? searchInput.value.trim().toLowerCase()
+function filterAdvertisements() {
+    const searchTerm = searchInput
+        ? searchInput.value.toLowerCase().trim()
         : "";
 
     const selectedCategory = categoryFilter
-        ? categoryFilter.value.toLowerCase()
-        : "all";
+        ? categoryFilter.value.toLowerCase().trim()
+        : "";
 
-    const filtered = allAdvertisements.filter(business => {
-
-        const text = [
-            business.business_name,
-            business.product_name,
-            business.description,
-            business.location,
-            business.category
-        ].join(" ").toLowerCase();
+    const filtered = advertisements.filter(function (item) {
+        const searchableText = [
+            item.business_name,
+            item.product_name,
+            item.category,
+            item.description,
+            item.location
+        ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
 
         const matchesSearch =
-            text.includes(search);
+            searchableText.includes(searchTerm);
 
         const matchesCategory =
+            !selectedCategory ||
             selectedCategory === "all" ||
-            String(business.category || "").toLowerCase() ===
-            selectedCategory;
+            String(item.category || "").toLowerCase() === selectedCategory;
 
         return matchesSearch && matchesCategory;
     });
@@ -580,93 +431,70 @@ function searchAdvertisements() {
 }
 
 if (searchButton) {
-    searchButton.addEventListener(
-        "click",
-        searchAdvertisements
-    );
+    searchButton.addEventListener("click", filterAdvertisements);
 }
 
 if (searchInput) {
-    searchInput.addEventListener(
-        "input",
-        searchAdvertisements
-    );
+    searchInput.addEventListener("input", filterAdvertisements);
 }
 
 if (categoryFilter) {
-    categoryFilter.addEventListener(
-        "change",
-        searchAdvertisements
-    );
+    categoryFilter.addEventListener("change", filterAdvertisements);
 }
 
-
-/* 12. MOBILE MENU */
+// ==========================================
+// MOBILE NAVIGATION MENU
+// ==========================================
 
 if (menuButton && navMenu) {
-
     menuButton.addEventListener("click", function () {
-
         navMenu.classList.toggle("active");
 
+        menuButton.setAttribute(
+            "aria-expanded",
+            navMenu.classList.contains("active")
+        );
     });
 
+    // Close menu after selecting a link
+    navMenu.querySelectorAll("a").forEach(function (link) {
+        link.addEventListener("click", function () {
+            navMenu.classList.remove("active");
+            menuButton.setAttribute("aria-expanded", "false");
+        });
+    });
 }
 
-document.querySelectorAll("#navMenu a").forEach(link => {
+// ==========================================
+// BACK TO TOP BUTTON
+// ==========================================
 
-    link.addEventListener("click", function () {
-
-        navMenu?.classList.remove("active");
-
-    });
-
-});
-
-
-/* 13. BACK TO TOP */
-
-if (topButton) {
-
+if (backToTop) {
     window.addEventListener("scroll", function () {
-
-        if (window.scrollY > 400) {
-            topButton.classList.add("show");
+        if (window.scrollY > 300) {
+            backToTop.style.display = "block";
         } else {
-            topButton.classList.remove("show");
+            backToTop.style.display = "none";
         }
-
     });
 
-    topButton.addEventListener("click", function () {
-
+    backToTop.addEventListener("click", function () {
         window.scrollTo({
             top: 0,
             behavior: "smooth"
         });
-
     });
-
 }
 
+// ==========================================
+// START WEBSITE
+// ==========================================
 
-/* 14. INITIALIZE BONGX031 */
-
-function initializeBONGX031() {
-
+document.addEventListener("DOMContentLoaded", function () {
     loadAdvertisements();
+});
 
-}
-
-if (document.readyState === "loading") {
-
-    document.addEventListener(
-        "DOMContentLoaded",
-        initializeBONGX031
-    );
-
-} else {
-
-    initializeBONGX031();
-
+// Also load if this script runs after DOMContentLoaded
+if (document.readyState !== "loading") {
+    loadAdvertisements();
 }
