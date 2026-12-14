@@ -1,11 +1,14 @@
 
-// ==========================================
-// BONGX031 BUSINESS ADVERTISING WEBSITE
-// Supabase Configuration
-// ==========================================
+/* ==========================================
+   BONGX031 BUSINESS ADVERTISING
+   SUPABASE CONFIGURATION
+========================================== */
 
-const SUPABASE_URL = "https://fujvzfexlpytalsnzlvf.supabase.co";
-const SUPABASE_KEY = "sb_publishable_Zyfy56aRAOw93zMAABujJQ_5jj5XTU0";
+const SUPABASE_URL =
+    "https://fujvzfexlpytalsnzlvf.supabase.co";
+
+const SUPABASE_KEY =
+    "sb_publishable_Zyfy56aRAOw93zMAABujJQ_5jj5XTU0";
 
 const TABLE = "businesses";
 const BUCKET = "business-images";
@@ -13,20 +16,20 @@ const BUCKET = "business-images";
 const REST_URL = `${SUPABASE_URL}/rest/v1/${TABLE}`;
 const STORAGE_URL = `${SUPABASE_URL}/storage/v1/object`;
 
-// ==========================================
-// SUPABASE HEADERS
-// ==========================================
+/* ==========================================
+   SUPABASE HEADERS
+========================================== */
 
 function supabaseHeaders(extra = {}) {
     return {
-        "apikey": SUPABASE_KEY,
+        apikey: SUPABASE_KEY,
         ...extra
     };
 }
 
-// ==========================================
-// GET WEBSITE ELEMENTS
-// ==========================================
+/* ==========================================
+   WEBSITE ELEMENTS
+========================================== */
 
 const contactForm = document.getElementById("contactForm");
 const businessImage = document.getElementById("businessImage");
@@ -41,12 +44,40 @@ const menuButton = document.getElementById("menuButton");
 const navMenu = document.getElementById("navMenu");
 const backToTop = document.getElementById("backToTop");
 
-// Store advertisements loaded from Supabase
 let advertisements = [];
 
-// ==========================================
-// SHOW IMAGE PREVIEW
-// ==========================================
+/* ==========================================
+   SUPABASE CONNECTION TEST
+========================================== */
+
+async function testSupabaseConnection() {
+    try {
+        const response = await fetch(
+            `${REST_URL}?select=id&limit=1`,
+            {
+                method: "GET",
+                headers: supabaseHeaders()
+            }
+        );
+
+        if (!response.ok) {
+            const error = await response.text();
+            throw new Error(error);
+        }
+
+        console.log("BONGX031: Supabase connection successful.");
+
+        return true;
+
+    } catch (error) {
+        console.error("Supabase connection error:", error);
+        return false;
+    }
+}
+
+/* ==========================================
+   IMAGE PREVIEW
+========================================== */
 
 if (businessImage && imagePreview) {
     businessImage.addEventListener("change", function () {
@@ -70,7 +101,7 @@ if (businessImage && imagePreview) {
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            alert("Your image must not exceed 5 MB.");
+            alert("Image must not exceed 5 MB.");
             this.value = "";
             return;
         }
@@ -88,29 +119,12 @@ if (businessImage && imagePreview) {
     });
 }
 
-// ==========================================
-// UPLOAD IMAGE TO SUPABASE STORAGE
-// ==========================================
+/* ==========================================
+   UPLOAD IMAGE TO SUPABASE STORAGE
+========================================== */
 
 async function uploadImage(file) {
-    if (!file) {
-        return null;
-    }
-
-    const allowedTypes = [
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif"
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-        throw new Error("Unsupported image format.");
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-        throw new Error("Image must not exceed 5 MB.");
-    }
+    if (!file) return null;
 
     const extensionMap = {
         "image/jpeg": "jpg",
@@ -119,14 +133,21 @@ async function uploadImage(file) {
         "image/gif": "gif"
     };
 
-    const extension = extensionMap[file.type];
+    if (!extensionMap[file.type]) {
+        throw new Error("Unsupported image format.");
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        throw new Error("Image must not exceed 5 MB.");
+    }
 
     const uniqueName =
         typeof crypto.randomUUID === "function"
             ? crypto.randomUUID()
             : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    const filePath = `advertisements/${uniqueName}.${extension}`;
+    const filePath =
+        `advertisements/${uniqueName}.${extensionMap[file.type]}`;
 
     const uploadURL =
         `${STORAGE_URL}/${BUCKET}/${filePath}`;
@@ -141,17 +162,22 @@ async function uploadImage(file) {
     });
 
     if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Image upload failed: ${errorText}`);
+        const error = await response.text();
+
+        throw new Error(
+            `Image upload failed (${response.status}): ${error}`
+        );
     }
 
-    // Generate the public image URL
-    return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${filePath}`;
+    return (
+        `${SUPABASE_URL}/storage/v1/object/public/` +
+        `${BUCKET}/${filePath}`
+    );
 }
 
-// ==========================================
-// SUBMIT BUSINESS ADVERTISEMENT
-// ==========================================
+/* ==========================================
+   SUBMIT ADVERTISEMENT
+========================================== */
 
 if (contactForm) {
     contactForm.addEventListener("submit", async function (event) {
@@ -161,14 +187,19 @@ if (contactForm) {
             'button[type="submit"], input[type="submit"]'
         );
 
-        const originalButtonText = submitButton
-            ? submitButton.textContent
+        const originalText = submitButton
+            ? (submitButton.textContent || submitButton.value)
             : "";
 
         try {
             if (submitButton) {
                 submitButton.disabled = true;
-                submitButton.textContent = "Submitting...";
+
+                if (submitButton.tagName === "INPUT") {
+                    submitButton.value = "Submitting...";
+                } else {
+                    submitButton.textContent = "Submitting...";
+                }
             }
 
             const formData = new FormData(contactForm);
@@ -204,13 +235,6 @@ if (contactForm) {
                 );
             }
 
-            let imageURL = null;
-
-            // Upload image if the user selected one
-            if (file) {
-                imageURL = await uploadImage(file);
-            }
-
             const price = priceValue === ""
                 ? 0
                 : Number(priceValue);
@@ -219,7 +243,12 @@ if (contactForm) {
                 throw new Error("Please enter a valid price.");
             }
 
-            // Advertisement data
+            let imageURL = null;
+
+            if (file) {
+                imageURL = await uploadImage(file);
+            }
+
             const advertisement = {
                 business_name: businessName,
                 product_name: productName,
@@ -231,7 +260,6 @@ if (contactForm) {
                 image_path: imageURL
             };
 
-            // Save advertisement in Supabase database
             const response = await fetch(REST_URL, {
                 method: "POST",
                 headers: supabaseHeaders({
@@ -242,14 +270,14 @@ if (contactForm) {
             });
 
             if (!response.ok) {
-                const errorText = await response.text();
+                const error = await response.text();
 
                 throw new Error(
-                    `Advertisement submission failed: ${errorText}`
+                    `Database submission failed (${response.status}): ${error}`
                 );
             }
 
-            alert("Your advertisement has been submitted successfully!");
+            alert("Advertisement submitted successfully!");
 
             contactForm.reset();
 
@@ -260,22 +288,27 @@ if (contactForm) {
             await loadAdvertisements();
 
         } catch (error) {
-            console.error("Submission error:", error);
+            console.error("Advertisement error:", error);
 
-            alert(error.message || "Something went wrong. Please try again.");
+            alert(error.message || "Something went wrong.");
 
         } finally {
             if (submitButton) {
                 submitButton.disabled = false;
-                submitButton.textContent = originalButtonText || "Submit";
+
+                if (submitButton.tagName === "INPUT") {
+                    submitButton.value = originalText || "Submit";
+                } else {
+                    submitButton.textContent = originalText || "Submit";
+                }
             }
         }
     });
 }
 
-// ==========================================
-// LOAD ADVERTISEMENTS FROM SUPABASE
-// ==========================================
+/* ==========================================
+   LOAD ADVERTISEMENTS
+========================================== */
 
 async function loadAdvertisements() {
     if (!productGrid) return;
@@ -292,8 +325,11 @@ async function loadAdvertisements() {
         );
 
         if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText);
+            const error = await response.text();
+
+            throw new Error(
+                `Loading failed (${response.status}): ${error}`
+            );
         }
 
         advertisements = await response.json();
@@ -301,16 +337,16 @@ async function loadAdvertisements() {
         displayAdvertisements(advertisements);
 
     } catch (error) {
-        console.error("Loading error:", error);
+        console.error("Loading advertisements error:", error);
 
         productGrid.innerHTML =
-            "<p>Unable to load advertisements. Please try again later.</p>";
+            "<p>Unable to load advertisements. Please try again.</p>";
     }
 }
 
-// ==========================================
-// DISPLAY ADVERTISEMENTS
-// ==========================================
+/* ==========================================
+   DISPLAY ADVERTISEMENTS
+========================================== */
 
 function displayAdvertisements(items) {
     if (!productGrid) return;
@@ -327,12 +363,11 @@ function displayAdvertisements(items) {
         const card = document.createElement("div");
         card.className = "product-card";
 
-        // Product image
         if (item.image_path) {
             const image = document.createElement("img");
 
             image.src = item.image_path;
-            image.alt = item.product_name || "Advertisement image";
+            image.alt = item.product_name || "Advertisement";
             image.loading = "lazy";
 
             card.appendChild(image);
@@ -360,7 +395,8 @@ function displayAdvertisements(items) {
 
         const price = document.createElement("p");
         price.className = "product-price";
-        price.textContent = `Price: R${Number(item.price || 0).toFixed(2)}`;
+        price.textContent =
+            `Price: R${Number(item.price || 0).toFixed(2)}`;
 
         content.appendChild(business);
         content.appendChild(product);
@@ -369,15 +405,13 @@ function displayAdvertisements(items) {
         content.appendChild(location);
         content.appendChild(price);
 
-        // WhatsApp contact button
         if (item.whatsapp) {
             const whatsappButton = document.createElement("a");
 
-            const phone = String(item.whatsapp).replace(/\D/g, "");
+            const phone =
+                String(item.whatsapp).replace(/\D/g, "");
 
-            whatsappButton.href =
-                `https://wa.me/${phone}`;
-
+            whatsappButton.href = `https://wa.me/${phone}`;
             whatsappButton.target = "_blank";
             whatsappButton.rel = "noopener noreferrer";
             whatsappButton.textContent = "Contact on WhatsApp";
@@ -391,9 +425,9 @@ function displayAdvertisements(items) {
     });
 }
 
-// ==========================================
-// SEARCH AND CATEGORY FILTER
-// ==========================================
+/* ==========================================
+   SEARCH AND CATEGORY FILTER
+========================================== */
 
 function filterAdvertisements() {
     const searchTerm = searchInput
@@ -442,9 +476,9 @@ if (categoryFilter) {
     categoryFilter.addEventListener("change", filterAdvertisements);
 }
 
-// ==========================================
-// MOBILE NAVIGATION MENU
-// ==========================================
+/* ==========================================
+   MOBILE MENU
+========================================== */
 
 if (menuButton && navMenu) {
     menuButton.addEventListener("click", function () {
@@ -456,7 +490,6 @@ if (menuButton && navMenu) {
         );
     });
 
-    // Close menu after selecting a link
     navMenu.querySelectorAll("a").forEach(function (link) {
         link.addEventListener("click", function () {
             navMenu.classList.remove("active");
@@ -465,17 +498,14 @@ if (menuButton && navMenu) {
     });
 }
 
-// ==========================================
-// BACK TO TOP BUTTON
-// ==========================================
+/* ==========================================
+   BACK TO TOP
+========================================== */
 
 if (backToTop) {
     window.addEventListener("scroll", function () {
-        if (window.scrollY > 300) {
-            backToTop.style.display = "block";
-        } else {
-            backToTop.style.display = "none";
-        }
+        backToTop.style.display =
+            window.scrollY > 300 ? "block" : "none";
     });
 
     backToTop.addEventListener("click", function () {
@@ -486,15 +516,20 @@ if (backToTop) {
     });
 }
 
-// ==========================================
-// START WEBSITE
-// ==========================================
+/* ==========================================
+   START WEBSITE
+========================================== */
 
-document.addEventListener("DOMContentLoaded", function () {
-    loadAdvertisements();
-});
+async function startWebsite() {
+    console.log("BONGX031 website starting...");
 
-// Also load if this script runs after DOMContentLoaded
-if (document.readyState !== "loading") {
-    loadAdvertisements();
+    await testSupabaseConnection();
+
+    await loadAdvertisements();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startWebsite);
+} else {
+    startWebsite();
 }
